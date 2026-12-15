@@ -319,6 +319,7 @@
       selectedRes: null,
       selectedTerminal: null, // probe
       pendingWireFrom: null,
+      suppressTerminalClick: false,
       drag: null,
       animT: 0,
       lastTs: null,
@@ -922,10 +923,20 @@
       }
 
       // Pending wire preview
-      if (state.pendingWireFrom && state.drag && state.drag.type==='wirePreview'){
-        const a = getTerminal(state.pendingWireFrom);
+      const previewFrom = (state.drag && state.drag.type==='wirePreview') ? state.drag.from : state.pendingWireFrom;
+      if (previewFrom){
+        const a = getTerminal(previewFrom);
         if(a){
-          overlay += `<line x1="${a.x}" y1="${a.y}" x2="${state.drag.x}" y2="${state.drag.y}" stroke="#5c63d8" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>`;
+          const px = (state.drag && state.drag.type==='wirePreview') ? state.drag.x : a.x;
+          const py = (state.drag && state.drag.type==='wirePreview') ? state.drag.y : a.y;
+          overlay += `<circle cx="${a.x}" cy="${a.y}" r="13" fill="none" stroke="#5c63d8" stroke-width="2" opacity="0.7" pointer-events="none"/>`;
+          if (state.drag && state.drag.type==='wirePreview'){
+            overlay += `<line x1="${a.x}" y1="${a.y}" x2="${px}" y2="${py}" stroke="#5c63d8" stroke-width="2.8" stroke-dasharray="7 5" stroke-linecap="round" pointer-events="none"/>`;
+            overlay += `<circle cx="${px}" cy="${py}" r="4" fill="#5c63d8" opacity="0.85" pointer-events="none"/>`;
+          } else {
+            // click-to-click mode hint
+            overlay += `<text x="${a.x}" y="${a.y - 18}" text-anchor="middle" font-size="9" font-weight="800" fill="#5c63d8" font-family="Manrope,sans-serif" pointer-events="none">1° terminale</text>`;
+          }
         }
       }
 
@@ -1001,10 +1012,11 @@
       const id = e.currentTarget.getAttribute('data-term-id');
       if (state.mode === 'wire'){
         e.preventDefault(); e.stopPropagation();
-        // start preview drag from this terminal
         const pt = svgPoint(e.clientX, e.clientY);
-        state.drag = {type:'wirePreview', from:id, x:pt.x, y:pt.y, started:true};
+        state.drag = {type:'wirePreview', from:id, x:pt.x, y:pt.y, started:true, moved:false, startClient:{x:e.clientX,y:e.clientY}};
+        // show source highlight immediately
         if (!state.pendingWireFrom) state.pendingWireFrom = id;
+        setModeHint();
         renderAll(false);
         return;
       }
@@ -1014,13 +1026,13 @@
     function onTerminalClick(e){
       e.stopPropagation();
       const id = e.currentTarget.getAttribute('data-term-id');
+      if (state.suppressTerminalClick) { state.suppressTerminalClick = false; return; }
       if (state.mode === 'wire'){
-        // click-to-click fallback (also works if drag didn't connect)
+        // Fallback click-to-click (in case pointer events didn't handle it)
         if (!state.pendingWireFrom){
           state.pendingWireFrom = id; setModeHint(); renderAll(false); return;
         }
         if (state.pendingWireFrom === id){
-          // toggle off
           state.pendingWireFrom = null; state.drag = null; setModeHint(); renderAll(false); return;
         }
         addWire(state.pendingWireFrom, id);
@@ -1030,7 +1042,6 @@
         return;
       }
       if (state.mode === 'delete'){
-        // detach all wires from this terminal
         state.wires = state.wires.filter(w=>w.a!==id && w.b!==id);
         state.pendingWireFrom = null;
         renderAll();
@@ -1122,31 +1133,57 @@
         renderAll(false);
       } else if(state.drag.type==='wirePreview'){
         state.drag.x = pt.x; state.drag.y = pt.y;
-        // hover target highlight handled by re-render
+        const dx = e.clientX - state.drag.startClient.x;
+        const dy = e.clientY - state.drag.startClient.y;
+        if (Math.hypot(dx,dy) > 6) state.drag.moved = true;
         renderAll(false);
       }
     });
     window.addEventListener('pointerup', (e)=>{
       if(!state.drag) return;
       if(state.drag.type==='wirePreview'){
-        // if released over a terminal, connect
+        const from = state.drag.from;
+        const moved = state.drag.moved;
+        state.drag = null;
+
+        // Check drop target terminal
         const el = document.elementFromPoint(e.clientX, e.clientY);
         const termEl = el && el.closest ? el.closest('.terminal') : null;
-        if(termEl){
+        if (termEl){
           const to = termEl.getAttribute('data-term-id');
-          const from = state.drag.from;
-          if(to && from && to !== from) {
-            addWire(from,to);
+          if (to && from && to !== from){
+            addWire(from, to);
             state.pendingWireFrom = null;
-            state.drag = null;
+            state.suppressTerminalClick = true;
+            setTimeout(()=>{ state.suppressTerminalClick = false; }, 0);
             renderAll();
             return;
           }
         }
-        // released in empty space: keep pendingWireFrom for click-to-click
-        state.drag = null;
+
+        if (moved){
+          // dragged to empty space: keep source pending for click-to-click completion
+          state.pendingWireFrom = from;
+          state.suppressTerminalClick = true;
+          setTimeout(()=>{ state.suppressTerminalClick = false; }, 0);
+          setModeHint();
+          renderAll(false);
+          return;
+        }
+
+        // It was a click (no movement): toggle/select pending
+        if (!state.pendingWireFrom){
+          state.pendingWireFrom = from;
+        } else if (state.pendingWireFrom === from){
+          state.pendingWireFrom = null;
+        } else {
+          addWire(state.pendingWireFrom, from);
+          state.pendingWireFrom = null;
+        }
+        state.suppressTerminalClick = true;
+        setTimeout(()=>{ state.suppressTerminalClick = false; }, 0);
         setModeHint();
-        renderAll(false);
+        renderAll();
         return;
       }
       state.drag = null;
