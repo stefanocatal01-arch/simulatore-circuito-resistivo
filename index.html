@@ -1628,10 +1628,77 @@
       if (r) return {type:'res', obj:r};
       return {type:'battery', obj: state.battery};
     }
+    function segIntersect(a,b,c,d){
+      const cross=(p,q,r)=> (q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+      const o1=cross(a,b,c), o2=cross(a,b,d), o3=cross(c,d,a), o4=cross(c,d,b);
+      if((o1===0&&o2===0&&o3===0&&o4===0)) return false;
+      return (o1>0)!==(o2>0) && (o3>0)!==(o4>0);
+    }
+    function wireSegment(w){
+      const a=getTerminal(w.a), b=getTerminal(w.b);
+      if(!a||!b) return null;
+      return {a:{x:a.x,y:a.y}, b:{x:b.x,y:b.y}};
+    }
+    function orientationScoreFor(targetType, obj, rot){
+      const oldRot = obj.rot;
+      obj.rot = normRot(rot);
+      layoutTerminals();
+      let score = 0;
+      const wires = state.wires.map(wireSegment).filter(Boolean);
+      // penalize crossings among wires
+      for(let i=0;i<wires.length;i++){
+        for(let j=i+1;j<wires.length;j++){
+          if(segIntersect(wires[i].a,wires[i].b,wires[j].a,wires[j].b)) score += 100;
+        }
+      }
+      // penalize wires that pass too close / overlap component center line badly
+      function distPointSeg(p,a,b){
+        const vx=b.x-a.x, vy=b.y-a.y; const l2=vx*vx+vy*vy||1;
+        let t=((p.x-a.x)*vx+(p.y-a.y)*vy)/l2; t=Math.max(0,Math.min(1,t));
+        const px=a.x+vx*t, py=a.y+vy*t; return Math.hypot(p.x-px,p.y-py);
+      }
+      if(targetType==='res'){
+        const c={x:obj.x,y:obj.y};
+        const termA = getTerminal(obj.aTermId), termB=getTerminal(obj.bTermId);
+        for(const w of state.wires){
+          // skip wires directly attached to this resistor
+          if(w.a===obj.aTermId||w.b===obj.aTermId||w.a===obj.bTermId||w.b===obj.bTermId) continue;
+          const s=wireSegment(w); if(!s) continue;
+          if(distPointSeg(c,s.a,s.b) < 26) score += 20;
+        }
+        // prefer shorter attached wires
+        for(const w of state.wires){
+          if(w.a===obj.aTermId||w.b===obj.aTermId||w.a===obj.bTermId||w.b===obj.bTermId){
+            const s=wireSegment(w); if(!s) continue;
+            score += Math.hypot(s.a.x-s.b.x,s.a.y-s.b.y)*0.02;
+          }
+        }
+        // prefer keeping terminal A/B near previous connected direction? no
+      } else if(targetType==='battery'){
+        const c={x:obj.x,y:obj.y};
+        for(const w of state.wires){
+          const s=wireSegment(w); if(!s) continue;
+          // avoid wires crossing battery center
+          const d=distPointSeg(c,s.a,s.b);
+          if(d < 28) score += 10;
+          score += Math.hypot(s.a.x-s.b.x,s.a.y-s.b.y)*0.005;
+        }
+      }
+      obj.rot = oldRot;
+      layoutTerminals();
+      return score;
+    }
     function setOrientation(deg){
       const t = getOrientTarget();
       if(!t.obj) return;
-      t.obj.rot = normRot(deg);
+      const base = normRot(deg);
+      const candidates = [base, normRot(base+180)];
+      let best = base, bestScore = Infinity;
+      for(const cand of candidates){
+        const s = orientationScoreFor(t.type, t.obj, cand);
+        if(s < bestScore){ bestScore = s; best = cand; }
+      }
+      t.obj.rot = best;
       layoutTerminals();
       renderAll(false);
     }
