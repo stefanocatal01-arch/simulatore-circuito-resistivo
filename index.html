@@ -103,8 +103,8 @@
     .circuit-chip-name{font-size:13px; font-weight:750; color:#24324d;}
     .circuit-chip-sub{font-size:10px; font-weight:600; color:#8698b7;}
     .live-chip{display:inline-flex; align-items:center; gap:8px; border-radius:999px; border:1px solid rgba(42,158,148,.28); background:rgba(39,164,152,.09); padding:8px 14px; color:#147b76; font-size:12px; font-weight:750;}
-    .viewer-surface{position:relative; height:clamp(460px,62vh,740px); border-radius:18px; overflow:hidden; border:1px solid rgba(140,164,202,.28); background:radial-gradient(circle at 50% 46%, #ffffff 0%, #f0f5fd 52%, #e4ecf9 100%); box-shadow:inset 0 0 60px -30px rgba(84,108,160,.5);}
-    #circuitSvg{display:block; width:100%; height:100%; touch-action:none;}
+    .viewer-surface{position:relative; height:clamp(460px,62vh,740px); border-radius:18px; overflow:hidden; border:1px solid rgba(140,164,202,.28); background:radial-gradient(circle at 50% 46%, #ffffff 0%, #f0f5fd 52%, #e4ecf9 100%); box-shadow:inset 0 0 60px -30px rgba(84,108,160,.5); touch-action:none; -webkit-user-select:none; user-select:none;}
+    #circuitSvg{display:block; width:100%; height:100%; touch-action:none; -webkit-user-select:none; user-select:none;}
     .viewer-hint{position:absolute; bottom:11px; right:13px; border-radius:999px; background:rgba(255,255,255,.86); border:1px solid rgba(133,156,194,.22); padding:6px 10px; font-size:10px; font-weight:600; color:#8698b6; pointer-events:none;}
     .mode-hint{position:absolute; top:12px; left:12px; border-radius:999px; background:rgba(255,255,255,.9); border:1px solid rgba(133,156,194,.22); padding:6px 10px; font-size:10px; font-weight:700; color:#5e72a0; pointer-events:none;}
     .viewer-bottom{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:13px 6px 2px;}
@@ -143,11 +143,6 @@
       <div>
         <div class="eyebrow">Fisica · elettromagnetismo</div>
         <h1 class="title">Circuito <span class="accent">resistivo</span></h1>
-        <p class="subtitle">
-          Costruisci il circuito con <b>libertà</b>: parti dal generatore con i terminali <b>staccati</b>, piazza resistenze libere
-          e collega i terminali con il <b>mouse</b>. Puoi staccare i fili e <b>sdoppiare un filo</b> per creare un parallelo.
-          Misura corrente e tensione in tempo reale.
-        </p>
       </div>
       <div class="badges">
         <span class="badge"><span class="dot"></span><strong>live</strong> simulazione</span>
@@ -180,22 +175,15 @@
             </div>
           </div>
           <div class="tool-row" style="margin-bottom:10px;">
-            <button class="btn small" id="toolMove" data-active="true">Muovi</button>
-            <button class="btn small primary" id="toolWire" data-active="false">Filo / collega</button>
+            <button class="btn small primary" id="toolMove" data-active="true">Muovi</button>
+            <button class="btn small" id="toolWire" data-active="false">Filo / collega</button>
             <button class="btn small" id="toolDelete" data-active="false">Taglia / elimina</button>
           </div>
           <div class="btn-row">
             <button class="btn small" id="addJunction">+ Nodo (sdoppio filo)</button>
             <button class="btn small danger" id="clearWires">Stacca tutti i fili</button>
           </div>
-          <div class="help-box">
-            <b>Come si usa</b><br>
-            1. <b>Piazza</b> una resistenza (clic sulla palette).<br>
-            2. Modalità <b>Filo</b>: clicca un terminale (pallino) e poi un altro per collegarli.<br>
-            3. Per fare un <b>parallelo</b>: aggiungi un nodo (o clicca su un filo per sdoppiarlo), poi collega i rami.<br>
-            4. Modalità <b>Taglia</b>: clicca un filo per staccarlo, o una resistenza per eliminarla.<br>
-            5. <b>Muovi</b> le resistenze trascinandole.
-          </div>
+        <h1 class="title">Circuito <span class="accent">resistivo</span></h1>
         </div>
 
         <div class="section">
@@ -231,7 +219,7 @@
             </defs>
             <g id="scene"></g>
           </svg>
-          <div class="viewer-hint">clicca un terminale/nodo per misurare V · trascina per muovere · in "Filo" collega due terminali</div>
+          <div class="viewer-hint">trascina per muovere · "Filo" per collegare · "Taglia" per staccare</div>
         </div>
 
         <div class="viewer-bottom">
@@ -239,10 +227,8 @@
             <span class="legend-item"><span class="swatch i"></span>corrente</span>
             <span class="legend-item"><span class="swatch wire"></span>filo</span>
             <span class="legend-item"><span class="swatch node"></span>terminale/nodo</span>
-            <span class="legend-item"><span class="swatch v"></span>sonda tensione</span>
           </div>
           <div class="viewer-actions">
-            <button class="btn small" id="btnResetProbe">Togli sonda</button>
             <button class="btn small" id="btnResetCircuit">Reset circuito</button>
           </div>
         </div>
@@ -266,21 +252,8 @@
         </div>
 
         <div class="section">
-          <div class="section-title"><span>Sonda di tensione</span><span class="ico">⊙</span></div>
-          <div class="probe-box">
-            <div class="probe-head">
-              <div class="probe-title">Tensione nel punto selezionato</div>
-              <div class="probe-badge" id="probeBadge">NODO</div>
-            </div>
-            <div class="probe-reading" id="probeReading">— <small>V</small></div>
-            <div class="probe-sub" id="probeSub">Clicca un <b>terminale</b> o un nodo per misurare il potenziale rispetto al terminale negativo (0 V).</div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-title"><span>Stato circuito</span></div>
-          <p class="explain" id="circuitStatus">Collega il terminale <b>+</b> e il terminale <b>−</b> del generatore alle resistenze per chiudere il circuito.</p>
-          <div class="formula-box">
+          <div class="section-title"><span>Legge di Ohm</span></div>
+          <div class="formula-box" style="margin-top:0;">
             <div class="formula-label">Relazioni</div>
             <div class="formula">
               <span class="hl">I</span> = V / R<sub>eq</sub> = <span id="fI">—</span><br>
@@ -288,7 +261,6 @@
               P = V · I = <span id="fP">—</span>
             </div>
           </div>
-          <div class="note"><span class="note-ico">ℹ</span><span><b>Suggerimento parallelo:</b> collega entrambi i capi di due resistenze agli stessi due nodi (sdoppia un filo con “+ Nodo”).</span></div>
         </div>
       </aside>
     </div>
@@ -773,18 +745,9 @@
       $('chipSub').textContent = `${state.resistors.length} resistenze · ${state.wires.length} fili · ${state.junctions.length} nodi`;
       $('circuitName').textContent = closed ? 'Circuito chiuso' : 'Circuito aperto';
       $('measureKicker').textContent = closed ? 'Circuito chiuso · valori in tempo reale' : 'Circuito aperto';
-      $('fI').textContent = (closed && isFinite(Rtot)) ? `${fmtV(state.V)} / ${fmtNum(Rtot,1)} = ${fmtAshort(Itotal)}` : '— (circuito aperto)';
+      $('fI').textContent = (closed && isFinite(Rtot)) ? `${fmtV(state.V)} / ${fmtNum(Rtot,1)} = ${fmtAshort(Itotal)}` : '—';
       $('fR').textContent = (closed && isFinite(Rtot)) ? `${fmtNum(Rtot,2)} Ω` : '—';
       $('fP').textContent = (closed) ? `${fmtV(state.V)} × ${fmtAshort(Itotal)} = ${fmtW(P)}` : '—';
-      $('circuitStatus').innerHTML = status;
-
-      const probeId = state.selectedTerminal || 'BPOS';
-      const t = getTerminal(probeId);
-      const v = voltageAtTerminal(probeId, sol);
-      $('probeBadge').textContent = t ? (t.id==='BPOS'?'NODO +':t.id==='BNEG'?'NODO −':t.kind==='junction'?`NODO J${t.ownerId}`:`R${t.ownerId}${t.label}`) : 'NODO';
-      $('probeReading').innerHTML = (v==null ? '—' : fmtV(v)) + ' <small>V</small>';
-      if(!t || v==null) $('probeSub').innerHTML = 'Clicca un <b>terminale</b> o un nodo per misurare il potenziale rispetto al terminale negativo (0 V).';
-      else $('probeSub').innerHTML = `<b>${esc(terminalLabel(t))}</b>: ${fmtV(v)} V rispetto al terminale negativo (0 V).`;
 
       setModeHint();
       return sol;
@@ -829,7 +792,7 @@
 
       // Battery symbol
       const by = b.y;
-      comps += `<g class="battery" data-battery="1" style="cursor:grab">`;
+      comps += `<g class="battery" data-battery="1" style="cursor:grab; touch-action:none">`;
       comps += `<rect x="${b.x-55}" y="${b.y-75}" width="110" height="150" rx="16" fill="rgba(255,255,255,0.35)" stroke="rgba(120,145,185,0.18)"/>`;
       comps += line(b.x, b.y-60, b.x, b.y-34, '#7a8fb3', 3.2);
       comps += line(b.x, b.y+18, b.x, b.y+60, '#7a8fb3', 3.2);
@@ -866,7 +829,7 @@
         const I = sol.componentCurrents ? (sol.componentCurrents[r.id] || 0) : 0;
         const stroke = selected ? '#5c63d8' : '#5d74a0';
         // body
-        comps += `<g class="resistor" data-res-id="${r.id}" style="cursor:${state.mode==='delete'?'pointer':'grab'}">`;
+        comps += `<g class="resistor" data-res-id="${r.id}" style="cursor:${state.mode==='delete'?'pointer':'grab'}; touch-action:none">`;
         comps += `<line x1="${a.x}" y1="${a.y}" x2="${r.x-42}" y2="${r.y}" stroke="#7a8fb3" stroke-width="3.2" stroke-linecap="round"/>`;
         comps += `<line x1="${r.x+42}" y1="${r.y}" x2="${bb.x}" y2="${bb.y}" stroke="#7a8fb3" stroke-width="3.2" stroke-linecap="round"/>`;
         comps += resistorPathSvg(r.x-42, r.y, r.x+42, r.y, stroke, selected?3.6:3);
@@ -881,46 +844,29 @@
 
       // Junctions
       state.junctions.forEach(j => {
-        comps += `<g class="junction" data-junction-id="${j.id}" style="cursor:${state.mode==='delete'?'pointer':'grab'}">`;
-        comps += `<circle cx="${j.x}" cy="${j.y}" r="5.5" fill="#7f93b4" stroke="#5f7498" stroke-width="1.5"/>`;
-        comps += `<text x="${j.x}" y="${j.y-12}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#7b8ea9" font-family="Manrope,sans-serif">J${j.id}</text>`;
+        comps += `<g class="junction" data-junction-id="${j.id}" style="cursor:${state.mode==='delete'?'pointer':(state.mode==='move'?'grab':'default')}; touch-action:none">`;
+        comps += `<circle cx="${j.x}" cy="${j.y}" r="14" fill="transparent"/>`;
+        comps += `<circle cx="${j.x}" cy="${j.y}" r="6" fill="#7f93b4" stroke="#5f7498" stroke-width="1.5"/>`;
+        comps += `<text x="${j.x}" y="${j.y-14}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#7b8ea9" font-family="Manrope,sans-serif">J${j.id}</text>`;
         comps += `</g>`;
       });
 
       // Terminals
       state.terminals.forEach(t => {
-        const v = voltageAtTerminal(t.id, sol);
         const isPending = state.pendingWireFrom === t.id;
-        const isProbe = state.selectedTerminal === t.id;
-        const r = isProbe ? 8.5 : (isPending ? 8 : 6.5);
-        const fill = isProbe ? 'url(#probeGrad)' : (isPending ? '#eef1ff' : '#ffffff');
-        const stroke = isProbe ? '#d85f56' : (isPending ? '#5c63d8' : '#6f87ad');
-        const sw = isProbe || isPending ? 2.8 : 2.2;
-        nodes += `<g class="terminal" data-term-id="${t.id}" style="cursor:pointer">`;
-        nodes += `<circle cx="${t.x}" cy="${t.y}" r="14" fill="transparent"/>`;
-        nodes += `<circle cx="${t.x}" cy="${t.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${isProbe?'filter="url(#softGlow)"':''}/>`;
-        if (isProbe) nodes += `<circle cx="${t.x}" cy="${t.y}" r="2.5" fill="#fff" opacity="0.95"/>`;
-        // label small
-        const tl = t.id==='BPOS' ? '+' : t.id==='BNEG' ? '−' : (t.kind==='junction' ? '' : '');
+        const r = isPending ? 8 : 6.5;
+        const fill = isPending ? '#eef1ff' : '#ffffff';
+        const stroke = isPending ? '#5c63d8' : '#6f87ad';
+        const sw = isPending ? 2.8 : 2.2;
+        const canDragOwner = state.mode === 'move' && (t.kind === 'junction');
+        nodes += `<g class="terminal" data-term-id="${t.id}" data-term-kind="${t.kind}" data-owner-id="${t.ownerId}" style="cursor:${state.mode==='wire'?'crosshair':(canDragOwner?'grab':'pointer')}; touch-action:none">`;
+        nodes += `<circle cx="${t.x}" cy="${t.y}" r="16" fill="transparent"/>`;
+        nodes += `<circle cx="${t.x}" cy="${t.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+        const tl = t.id==='BPOS' ? '+' : t.id==='BNEG' ? '−' : '';
         if(tl) nodes += `<text x="${t.x + (t.id==='BPOS'?14:-14)}" y="${t.y+4}" text-anchor="middle" font-size="11" font-weight="800" fill="#7b8ea9" font-family="Manrope,sans-serif">${tl}</text>`;
         nodes += `</g>`;
       });
 
-      // Probe tooltip
-      const probeT = getTerminal(state.selectedTerminal || 'BPOS');
-      if (probeT){
-        const pv = voltageAtTerminal(probeT.id, sol);
-        const boxW=124, boxH=44;
-        let bx = probeT.x - boxW/2, byp = probeT.y - 72;
-        if (bx < 20) bx = 20; if (bx + boxW > W-20) bx = W-20-boxW;
-        if (byp < 10) byp = probeT.y + 18;
-        nodes += `<g pointer-events="none">`;
-        nodes += `<line x1="${probeT.x}" y1="${probeT.y-10}" x2="${probeT.x}" y2="${byp+boxH}" stroke="#d86a60" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.8"/>`;
-        nodes += `<rect x="${bx}" y="${byp}" rx="10" ry="10" width="${boxW}" height="${boxH}" fill="rgba(255,248,247,0.96)" stroke="rgba(216,106,96,0.35)"/>`;
-        nodes += `<text x="${bx+boxW/2}" y="${byp+17}" text-anchor="middle" font-size="9" font-weight="800" letter-spacing="0.08em" fill="#bf6a64" font-family="Manrope,sans-serif">TENSIONE</text>`;
-        nodes += `<text x="${bx+boxW/2}" y="${byp+35}" text-anchor="middle" font-size="15" font-weight="800" fill="#c04f47" font-family="Manrope,sans-serif">${pv==null?'—':fmtV(pv)} V</text>`;
-        nodes += `</g>`;
-      }
 
       // Pending wire preview
       const previewFrom = (state.drag && state.drag.type==='wirePreview') ? state.drag.from : state.pendingWireFrom;
@@ -1010,17 +956,28 @@
 
     function onTerminalPointerDown(e){
       const id = e.currentTarget.getAttribute('data-term-id');
+      const t = getTerminal(id);
       if (state.mode === 'wire'){
         e.preventDefault(); e.stopPropagation();
         const pt = svgPoint(e.clientX, e.clientY);
         state.drag = {type:'wirePreview', from:id, x:pt.x, y:pt.y, started:true, moved:false, startClient:{x:e.clientX,y:e.clientY}};
-        // show source highlight immediately
         if (!state.pendingWireFrom) state.pendingWireFrom = id;
         setModeHint();
         renderAll(false);
         return;
       }
-      // in move mode, no-op (terminals move with their owners)
+      if (state.mode === 'move' && t && t.kind === 'junction'){
+        const j = getJunction(t.ownerId);
+        if (j){
+          const pt = svgPoint(e.clientX, e.clientY);
+          state.drag = {type:'moveJunction', id:j.id, offX: j.x - pt.x, offY: j.y - pt.y};
+          e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId);
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+      // move mode on battery/res terminals: no-op (owners move)
     }
 
     function onTerminalClick(e){
@@ -1047,9 +1004,8 @@
         renderAll();
         return;
       }
-      // probe
-      state.selectedTerminal = id;
-      renderAll(false);
+      // move mode: niente
+      return;
     }
 
     function onResistorPointerDown(e){
@@ -1347,6 +1303,10 @@
       $('toolMove').dataset.active = mode==='move' ? 'true':'false';
       $('toolWire').dataset.active = mode==='wire' ? 'true':'false';
       $('toolDelete').dataset.active = mode==='delete' ? 'true':'false';
+      // visual primary
+      $('toolMove').classList.toggle('primary', mode==='move');
+      $('toolWire').classList.toggle('primary', mode==='wire');
+      $('toolDelete').classList.toggle('primary', mode==='delete');
       setModeHint();
       renderAll(false);
     }
@@ -1365,7 +1325,6 @@
       addJunction(500 + (n%3)*50, 220 + (n%4)*60);
     });
     $('clearWires').addEventListener('click', clearWires);
-    $('btnResetProbe').addEventListener('click', ()=>{ state.selectedTerminal = 'BPOS'; renderAll(false); });
     $('btnResetCircuit').addEventListener('click', resetCircuit);
 
     $('vRange').addEventListener('input', ()=>{ state.V = Number($('vRange').value); renderAll(false); });
