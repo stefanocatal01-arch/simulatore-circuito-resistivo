@@ -922,11 +922,6 @@
         labels += `<text x="${lx}" y="${ly+7}" text-anchor="middle" font-size="18" font-weight="800" fill="#5f7698" font-family="Manrope,sans-serif">${fmtOhm(r.ohms)}</text>`;
         if (active){
           const curPos = {x: r.x + nx*72, y: r.y + ny*72};
-          const forward = I >= 0;
-          const ang = Math.atan2(v.dy, v.dx) * 180/Math.PI + (forward?0:180);
-          labels += `<g transform="translate(${curPos.x},${curPos.y}) rotate(${ang})">
-            <polygon points="0,-7 14,0 0,7" fill="#4f96dd" opacity="0.95"/>
-          </g>`;
           labels += `<text x="${curPos.x}" y="${curPos.y + (ny>=0?30:-16)}" text-anchor="middle" font-size="17" font-weight="800" fill="#2f7fc9" font-family="Manrope,sans-serif">I ${esc(fmtAshort(Math.abs(I)))}</text>`;
         }
       });
@@ -938,6 +933,20 @@
         comps += `<circle cx="${j.x}" cy="${j.y}" r="7" fill="#7f93b4" stroke="#5f7498" stroke-width="1.5"/>`;
         comps += `<text x="${j.x}" y="${j.y-18}" text-anchor="middle" font-size="14" font-weight:800" fill="#6f83a1" font-family="Manrope,sans-serif">J${j.id}</text>`;
         comps += `</g>`;
+      });
+
+      // Wires (always visible)
+      state.wires.forEach(w => {
+        const a = getTerminal(w.a), bb = getTerminal(w.b);
+        if(!a || !bb) return;
+        const flow = sol.wireCurrents ? (sol.wireCurrents.get(w.id)||0) : 0;
+        const active = sol.closed && Math.abs(flow) > 0.00005;
+        const color = active ? '#7aa9df' : '#8aa0c2';
+        const sw = active ? 4.2 : 3.6;
+        wires += `<g class="wire" data-wire-id="${w.id}" style="cursor:${state.mode==='delete'?'pointer':(state.mode==='wire'?'crosshair':'default')}; touch-action:none">`;
+        wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="transparent" stroke-width="14" stroke-linecap="round"/>`;
+        wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
+        wires += `</g>`;
       });
 
       // Terminals
