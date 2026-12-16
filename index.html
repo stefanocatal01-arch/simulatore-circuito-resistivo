@@ -338,6 +338,7 @@
     function getTerminal(id){ return state.terminals.find(t=>t.id===id); }
     function getResistor(id){ return state.resistors.find(r=>r.id===id); }
     function getJunction(id){ return state.junctions.find(j=>j.id===id); }
+    function getSelectedRes(){ return state.resistors.find(r=>r.id===state.selectedRes) || null; }
 
     function addTerminal(t){ state.terminals.push(t); return t; }
     function removeTerminal(id){ state.terminals = state.terminals.filter(t=>t.id!==id); }
