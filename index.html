@@ -183,12 +183,21 @@
             <button class="btn small" id="addJunction">+ Nodo (sdoppio filo)</button>
             <button class="btn small danger" id="clearWires">Stacca tutti i fili</button>
           </div>
-        <h1 class="title">Circuito <span class="accent">resistivo</span></h1>
         </div>
 
         <div class="section">
           <div class="section-title"><span>Resistenze</span></div>
           <div class="res-list" id="resList"></div>
+          <div style="margin-top:12px;">
+            <div class="field-label" style="margin-bottom:8px;"><label>Orientamento</label><span class="field-value" id="orientLabel">seleziona elemento</span></div>
+            <div class="tool-row">
+              <button class="btn small" id="rotH" title="Orizzontale">—</button>
+              <button class="btn small" id="rotV" title="Verticale">|</button>
+              <button class="btn small" id="rotD1" title="45°">/</button>
+              <button class="btn small" id="rotD2" title="-45°">\</button>
+            </div>
+            <div style="margin-top:8px; font-size:12px; color:#7d8da9; line-height:1.6;">Ruota la resistenza selezionata o il generatore.</div>
+          </div>
         </div>
       </aside>
 
@@ -342,27 +351,62 @@
       }
     }
 
+    function rotVec(rot){
+      const a = ((Number(rot)||0)%360+360)%360;
+      if (a===0) return {dx:1,dy:0};
+      if (a===45) return {dx:Math.SQRT1_2,dy:-Math.SQRT1_2};
+      if (a===90) return {dx:0,dy:-1};
+      if (a===135) return {dx:-Math.SQRT1_2,dy:-Math.SQRT1_2};
+      if (a===180) return {dx:-1,dy:0};
+      if (a===225) return {dx:-Math.SQRT1_2,dy:Math.SQRT1_2};
+      if (a===270) return {dx:0,dy:1};
+      if (a===315) return {dx:Math.SQRT1_2,dy:Math.SQRT1_2};
+      const rad = a*Math.PI/180; return {dx:Math.cos(rad), dy:-Math.sin(rad)};
+    }
+    function normRot(rot){
+      let a=((Number(rot)||0)%360+360)%360;
+      const opts=[0,45,90,135,180,225,270,315];
+      let best=0,bd=999;
+      for(const o of opts){ const d=Math.min(Math.abs(a-o),360-Math.abs(a-o)); if(d<bd){bd=d;best=o;} }
+      return best;
+    }
+    function terminalPosForResistor(r, which){ // 'a' = input side
+      const v = rotVec(r.rot||0);
+      const dx = 58;
+      return which === 'a' ? {x:r.x - v.dx*dx, y:r.y - v.dy*dx} : {x:r.x + v.dx*dx, y:r.y + v.dy*dx};
+    }
+    function terminalPosForBattery(which){ // BPOS / BNEG
+      const b = state.battery;
+      const v = rotVec(b.rot||0);
+      const px = -v.dy, py = v.dx; // perpendicular
+      return which === 'BPOS' ? {x:b.x - px*60, y:b.y - py*60} : {x:b.x + px*60, y:b.y + py*60};
+    }
     function layoutTerminals(){
       ensureBatteryTerminals();
-      const b = state.battery;
-      const pos = getTerminal('BPOS'); pos.x = b.x + pos.offsetX; pos.y = b.y + pos.offsetY;
-      const neg = getTerminal('BNEG'); neg.x = b.x + neg.offsetX; neg.y = b.y + neg.offsetY;
+      const bpos = terminalPosForBattery('BPOS');
+      const bneg = terminalPosForBattery('BNEG');
+      const pos = getTerminal('BPOS'); pos.x = bpos.x; pos.y = bpos.y;
+      const neg = getTerminal('BNEG'); neg.x = bneg.x; neg.y = bneg.y;
       for (const r of state.resistors){
         const a = getTerminal(r.aTermId); const bb = getTerminal(r.bTermId);
-        if (a){ a.x = r.x - 55; a.y = r.y; }
-        if (bb){ bb.x = r.x + 55; bb.y = r.y; }
+        const pa = terminalPosForResistor(r,'a');
+        const pb = terminalPosForResistor(r,'b');
+        if (a){ a.x = pa.x; a.y = pa.y; }
+        if (bb){ bb.x = pb.x; bb.y = pb.y; }
       }
       for (const j of state.junctions){
         const t = getTerminal(j.termId); if (t){ t.x = j.x; t.y = j.y; }
       }
     }
 
-    function addResistor(x=620, y=320, ohms=100){
+    function addResistor(ohms=100, x=null, y=null){
       const id = state.nextResId++;
       const aTermId = `R${id}A`; const bTermId = `R${id}B`;
       addTerminal({id:aTermId, kind:'res', ownerId:id, label:'a', offsetX:-55, offsetY:0});
       addTerminal({id:bTermId, kind:'res', ownerId:id, label:'b', offsetX:55, offsetY:0});
-      state.resistors.push({id, ohms, x, y, aTermId, bTermId});
+      const rx = x ?? (560 + ((id*37)%140));
+      const ry = y ?? (260 + ((id*53)%180));
+      state.resistors.push({id, ohms, x:rx, y:ry, aTermId, bTermId, rot:0});
       state.selectedRes = id;
       layoutTerminals();
       renderAll();
@@ -427,7 +471,7 @@
       state.selectedRes = null;
       state.selectedTerminal = 'BPOS';
       ensureBatteryTerminals();
-      addResistor(650, 340, 100);
+      addResistor(100);
       layoutTerminals();
       renderAll();
     }
@@ -638,16 +682,15 @@
         addInj(r.aTermId, -I); // leaves a
         addInj(r.bTermId, +I); // enters b
       }
-      // Source injection: current leaves BPOS into network, enters BNEG from network.
-      // Determine total from solution: sum of resistor currents leaving pos node
+      // Source injection: battery injects current into external circuit at BPOS and receives it at BNEG.
       let Ipos = 0;
       for(const r of resistors){
         const I = compCurrents[r.id] || 0;
         if (nodeOf[r.aTermId] === posNode) Ipos += I;
         if (nodeOf[r.bTermId] === posNode) Ipos -= I;
       }
-      addInj('BPOS', -Ipos);
-      addInj('BNEG', +Ipos);
+      addInj('BPOS', Ipos);
+      addInj('BNEG', -Ipos);
 
       // Solve flow on wires graph. Use iterative leaf-elimination (works for trees, common case).
       const flow = new Map(); // wid -> current from a to b
@@ -665,18 +708,16 @@
         const edges = (remaining.get(leaf)||[]).filter(e=>!removedEdge.has(e.wid));
         if(edges.length !== 1) continue;
         const e = edges[0];
-        const val = net.get(leaf) || 0; // net current entering leaf
-        const out = -val; // current that must leave leaf through this edge
-        // find wire direction
+        const val = net.get(leaf) || 0; // net current injected into leaf (positive = enters leaf)
+        const out = val; // must leave leaf toward neighbor to satisfy KCL
         const w = wireList.find(x=>x.id===e.wid);
         if(w){
           const f = (w.a === leaf) ? out : -out; // current from a to b
           flow.set(w.id, (flow.get(w.id)||0) + f);
-          net.set(e.to, (net.get(e.to)||0) + out);
+          net.set(e.to, (net.get(e.to)||0) + out); // this flow enters neighbor
           net.set(leaf, 0);
         }
         removedEdge.add(e.wid);
-        // remove edge
         remaining.set(leaf, []);
         remaining.set(e.to, (remaining.get(e.to)||[]).filter(x=>x.wid!==e.wid));
         if((remaining.get(e.to)||[]).length===1) q.push(e.to);
@@ -741,6 +782,9 @@
       $('statI').innerHTML = (closed ? (Math.abs(Itotal)>=1?fmtNum(Itotal,2):fmtNum(Itotal*1000,1)) : '0,0') + ' <small>' + ((closed && Math.abs(Itotal)>=1)?'A':'mA') + '</small>';
       $('statP').innerHTML = (closed ? (Math.abs(P)>=1?fmtNum(P,2):fmtNum(P*1000,1)) : '0,0') + ' <small>' + ((closed && Math.abs(P)>=1)?'W':'mW') + '</small>';
       $('chipI').textContent = 'I = ' + (closed ? fmtAshort(Itotal) : '0,00 A');
+      const ot = getSelectedRes() ? {name:`R${getSelectedRes().id}`, rot:getSelectedRes().rot||0} : {name:'Generatore', rot:state.battery.rot||0};
+      const rotNames={0:'orizzontale',90:'verticale',45:'45° (y=−x)',315:'45° (y=x)',135:'135°',180:'180°',225:'225°',270:'270°'};
+      const ol = document.getElementById('orientLabel'); if(ol) ol.textContent = `${ot.name} · ${rotNames[normRot(ot.rot)]||ot.rot+'°'}`;
       $('badgeR').textContent = String(state.resistors.length);
       $('chipSub').textContent = `${state.resistors.length} resistenze · ${state.wires.length} fili · ${state.junctions.length} nodi`;
       $('circuitName').textContent = closed ? 'Circuito chiuso' : 'Circuito aperto';
@@ -790,67 +834,72 @@
       let wires='', comps='', labels='', nodes='', overlay='';
       const line = (x1,y1,x2,y2,color='#7a8fb3',sw=3.2,extra='') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" ${extra}/>`; 
 
-      // Battery symbol
-      const by = b.y;
+      // Battery
+      const bv = rotVec(b.rot||0);
+      const bpx = -bv.dy, bpy = bv.dx; // perpendicular
+      function bl(lx,ly){ return {x: b.x + bv.dx*lx + bpx*ly, y: b.y + bv.dy*lx + bpy*ly}; }
+      const bTop = terminalPosForBattery('BPOS');
+      const bBot = terminalPosForBattery('BNEG');
+      const p1 = bl(0,-18), p2 = bl(0,-6), p3 = bl(0,6), p4 = bl(0,18);
       comps += `<g class="battery" data-battery="1" style="cursor:grab; touch-action:none">`;
-      comps += `<rect x="${b.x-55}" y="${b.y-75}" width="110" height="150" rx="16" fill="rgba(255,255,255,0.35)" stroke="rgba(120,145,185,0.18)"/>`;
-      comps += line(b.x, b.y-60, b.x, b.y-34, '#7a8fb3', 3.2);
-      comps += line(b.x, b.y+18, b.x, b.y+60, '#7a8fb3', 3.2);
-      comps += line(b.x-42, by-18, b.x+42, by-18, '#5a6f93', 3.5);
-      comps += line(b.x-28, by+18, b.x+28, by+18, '#5a6f93', 3.5);
-      comps += line(b.x-32, by-34, b.x+32, by-34, '#8a9bb8', 2.5);
-      comps += line(b.x-20, by+2, b.x+20, by+2, '#8a9bb8', 2.5);
-      comps += `<text x="${b.x+52}" y="${by-12}" font-size="20" font-weight="800" fill="#d46a63" font-family="Manrope,sans-serif">+</text>`;
-      comps += `<text x="${b.x+52}" y="${by+30}" font-size="20" font-weight="800" fill="#5b78b8" font-family="Manrope,sans-serif">−</text>`;
-      comps += `<text x="${b.x}" y="${by+96}" text-anchor="middle" font-size="15" font-weight="800" fill="#344a6d" font-family="Manrope,sans-serif">${fmtV(state.V)} V</text>`;
-      comps += `<text x="${b.x}" y="${by+111}" text-anchor="middle" font-size="12" font-weight="600" fill="#7d8ea9" font-family="Manrope,sans-serif">alimentatore</text>`;
+      comps += line(bTop.x,bTop.y,p1.x,p1.y,'#7a8fb3',3.6);
+      comps += line(p4.x,p4.y,bBot.x,bBot.y,'#7a8fb3',3.6);
+      const plate = (p, hw, color, sw) => {
+        const a = {x:p.x - bv.dx*hw, y:p.y - bv.dy*hw};
+        const c = {x:p.x + bv.dx*hw, y:p.y + bv.dy*hw};
+        return line(a.x,a.y,c.x,c.y,color,sw);
+      };
+      comps += plate(p1,22,'#c26a67',4.2);
+      comps += plate(p2,14,'#6f86b8',4.2);
+      comps += plate(p3,22,'#c26a67',3.6);
+      comps += plate(p4,14,'#6f86b8',3.6);
+      // only voltage value (come richiesto)
+      const lv = bl(52,0);
+      comps += `<text x="${lv.x}" y="${lv.y+8}" text-anchor="middle" font-size="28" font-weight="800" fill="#2f4468" font-family="Manrope,sans-serif">${fmtV(state.V)} V</text>`;
       comps += `</g>`;
-
-      // Wires
-      state.wires.forEach(w => {
-        const a=getTerminal(w.a), bb=getTerminal(w.b); if(!a||!bb) return;
-        const flow = sol.wireCurrents ? (sol.wireCurrents.get(w.id) || 0) : 0;
-        const active = Math.abs(flow) > 0.00005 && sol.closed;
-        const color = state.mode==='delete' ? '#9aaac3' : (active ? '#5b93d8' : '#7a8fb3');
-        wires += `<g class="wire" data-wire-id="${w.id}" style="cursor:${state.mode==='delete'?'pointer':'default'}">`;
-        wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="transparent" stroke-width="14"/>`;
-        wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="${color}" stroke-width="4" stroke-linecap="round"/>`;
-        wires += `</g>`;
-        if (active){
-          const mx=(a.x+bb.x)/2, my=(a.y+bb.y)/2;
-          const forward = flow >= 0;
-          const from = forward ? a : bb;
-          const to = forward ? bb : a;
-          const ang = Math.atan2(to.y-from.y, to.x-from.x) * 180/Math.PI;
-          labels += `<g transform="translate(${mx},${my}) rotate(${ang})">
-            <polygon points="0,-5 10,0 0,5" fill="#4f96dd" opacity="0.9"/>
-          </g>`;
-          labels += `<text x="${mx}" y="${my-12}" text-anchor="middle" font-size="12" font-weight="700" fill="#3f86cb" font-family="Manrope,sans-serif">${esc(fmtAshort(Math.abs(flow)))}</text>`;
-        }
-      });
 
       // Resistors
       state.resistors.forEach(r => {
-        const a=getTerminal(r.aTermId), bb=getTerminal(r.bTermId); if(!a||!bb) return;
+        const a = getTerminal(r.aTermId);
+        const bb = getTerminal(r.bTermId);
+        if(!a||!bb) return;
+        const v = rotVec(r.rot||0);
+        const lead = 58;
+        const pA = {x:r.x - v.dx*lead, y:r.y - v.dy*lead}; // connection point to zigzag start
+        const pB = {x:r.x + v.dx*lead, y:r.y + v.dy*lead};
         const selected = state.selectedRes === r.id;
-        const I = sol.componentCurrents ? (sol.componentCurrents[r.id] || 0) : 0;
-        const stroke = selected ? '#5c63d8' : '#5d74a0';
-        // body
+        const I = sol.componentCurrents[r.id] || 0;
+        const active = sol.closed && sol.activeResIds && sol.activeResIds.has(r.id) && Math.abs(I) > 0.00005;
+        const stroke = selected ? '#6a6fd6' : '#556a90';
+
         comps += `<g class="resistor" data-res-id="${r.id}" style="cursor:${state.mode==='delete'?'pointer':'grab'}; touch-action:none">`;
-        comps += `<line x1="${a.x}" y1="${a.y}" x2="${r.x-42}" y2="${r.y}" stroke="#7a8fb3" stroke-width="3.6" stroke-linecap="round"/>`;
-        comps += `<line x1="${r.x+42}" y1="${r.y}" x2="${bb.x}" y2="${bb.y}" stroke="#7a8fb3" stroke-width="3.6" stroke-linecap="round"/>`;
-        comps += resistorPathSvg(r.x-42, r.y, r.x+42, r.y, stroke, selected?4:3.4);
-        comps += `<rect x="${r.x-58}" y="${r.y-30}" width="116" height="60" rx="10" fill="transparent"/>`;
+        comps += line(a.x,a.y,pA.x,pA.y,'#7a8fb3',3.8);
+        comps += line(pB.x,pB.y,bb.x,bb.y,'#7a8fb3',3.8);
+        comps += resistorPathSvg(pA.x,pA.y,pB.x,pB.y,stroke, selected?4.2:3.6);
+        // selection halo
+        if (selected){
+          comps += `<circle cx="${r.x}" cy="${r.y}" r="46" fill="none" stroke="rgba(106,111,214,0.25)" stroke-width="2" stroke-dasharray="5 4"/>`;
+        }
         comps += `</g>`;
-        labels += `<text x="${r.x}" y="${r.y-34}" text-anchor="middle" font-size="15" font-weight="800" fill="${selected?'#4f57b8':'#344a6d'}" font-family="Manrope,sans-serif">R${r.id}</text>`;
-        labels += `<text x="${r.x}" y="${r.y+44}" text-anchor="middle" font-size="13" font-weight="700" fill="#6f83a1" font-family="Manrope,sans-serif">${fmtOhm(r.ohms)}</text>`;
-        if (sol.closed && sol.activeResIds && sol.activeResIds.has(r.id)){
+
+        // labels upright
+        const labelOffset = 44;
+        const nx = -v.dy, ny = v.dx; // normal
+        // place label on one side but keep upright and readable
+        const lx = r.x + nx*labelOffset;
+        const ly = r.y + ny*labelOffset;
+        // for vertical/diagonal, adjust to not overlap
+        const namePos = {x: r.x - nx*46, y: r.y - ny*46};
+        labels += `<text x="${namePos.x}" y="${namePos.y+7}" text-anchor="middle" font-size="22" font-weight="800" fill="${selected?'#4f57b8':'#2f4468'}" font-family="Manrope,sans-serif">R${r.id}</text>`;
+        labels += `<text x="${lx}" y="${ly+7}" text-anchor="middle" font-size="18" font-weight="800" fill="#5f7698" font-family="Manrope,sans-serif">${fmtOhm(r.ohms)}</text>`;
+        if (active){
+          const curPos = {x: r.x + nx*72, y: r.y + ny*72};
           const forward = I >= 0;
-          const ang = forward ? 0 : 180;
-          labels += `<g transform="translate(${r.x},${r.y+18}) rotate(${ang})">
-            <polygon points="0,-5 10,0 0,5" fill="#4f96dd" opacity="0.9"/>
+          const ang = Math.atan2(v.dy, v.dx) * 180/Math.PI + (forward?0:180);
+          labels += `<g transform="translate(${curPos.x},${curPos.y}) rotate(${ang})">
+            <polygon points="0,-7 14,0 0,7" fill="#4f96dd" opacity="0.95"/>
           </g>`;
-          labels += `<text x="${r.x}" y="${r.y+62}" text-anchor="middle" font-size="12" font-weight="700" fill="#3f86cb" font-family="Manrope,sans-serif">I ${esc(fmtAshort(Math.abs(I)))}</text>`;
+          labels += `<text x="${curPos.x}" y="${curPos.y + (ny>=0?30:-16)}" text-anchor="middle" font-size="17" font-weight="800" fill="#2f7fc9" font-family="Manrope,sans-serif">I ${esc(fmtAshort(Math.abs(I)))}</text>`;
         }
       });
 
@@ -859,7 +908,7 @@
         comps += `<g class="junction" data-junction-id="${j.id}" style="cursor:${state.mode==='delete'?'pointer':(state.mode==='move'?'grab':'default')}; touch-action:none">`;
         comps += `<circle cx="${j.x}" cy="${j.y}" r="16" fill="transparent"/>`;
         comps += `<circle cx="${j.x}" cy="${j.y}" r="7" fill="#7f93b4" stroke="#5f7498" stroke-width="1.5"/>`;
-        comps += `<text x="${j.x}" y="${j.y-16}" text-anchor="middle" font-size="12" font-weight="800" fill="#6f83a1" font-family="Manrope,sans-serif">J${j.id}</text>`;
+        comps += `<text x="${j.x}" y="${j.y-18}" text-anchor="middle" font-size="14" font-weight:800" fill="#6f83a1" font-family="Manrope,sans-serif">J${j.id}</text>`;
         comps += `</g>`;
       });
 
@@ -874,8 +923,7 @@
         nodes += `<g class="terminal" data-term-id="${t.id}" data-term-kind="${t.kind}" data-owner-id="${t.ownerId}" style="cursor:${state.mode==='wire'?'crosshair':(canDragOwner?'grab':'pointer')}; touch-action:none">`;
         nodes += `<circle cx="${t.x}" cy="${t.y}" r="16" fill="transparent"/>`;
         nodes += `<circle cx="${t.x}" cy="${t.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-        const tl = t.id==='BPOS' ? '+' : t.id==='BNEG' ? '−' : '';
-        if(tl) nodes += `<text x="${t.x + (t.id==='BPOS'?16:-16)}" y="${t.y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#7b8ea9" font-family="Manrope,sans-serif">${tl}</text>`;
+        // terminal +/- labels removed (generator shows only voltage value)
         nodes += `</g>`;
       });
 
@@ -904,7 +952,7 @@
       labels += line(neg.x-11, neg.y+26, neg.x+11, neg.y+26, '#7a8fb3', 2);
       labels += line(neg.x-5, neg.y+34, neg.x+5, neg.y+34, '#7a8fb3', 1.8);
       labels += line(neg.x, neg.y+10, neg.x, neg.y+18, '#7a8fb3', 2.2);
-      labels += `<text x="${neg.x}" y="${neg.y+52}" text-anchor="middle" font-size="12" font-weight="700" fill="#7d8ea9" font-family="Manrope,sans-serif">riferimento 0 V</text>`;
+      labels += `<text x="${neg.x}" y="${neg.y+54}" text-anchor="middle" font-size="14" font-weight="700" fill="#7d8ea9" font-family="Manrope,sans-serif">riferimento 0 V</text>`;
       labels += `</g>`;
 
       // flow particles along wires (animated)
@@ -927,12 +975,26 @@
       bindSceneEvents();
     }
 
-    function resistorPathSvg(x1,y,x2,y2,stroke,sw){
-      // horizontal zigzag
-      const leads=10; const zx1=x1+leads, zx2=x2-leads; const teeth=6; const step=(zx2-zx1)/teeth;
-      let d=`M ${x1} ${y} L ${zx1} ${y}`;
-      for(let t=0;t<teeth;t++){ const px=zx1+t*step+step/2; const py=y + (t%2===0?-14:14); d+=` L ${px} ${py}`; }
-      d+=` L ${zx2} ${y} L ${x2} ${y}`;
+    function resistorPathSvg(x1,y1,x2,y2,stroke,sw){
+      // zigzag along axis from (x1,y1) to (x2,y2)
+      const dx = x2-x1, dy = y2-y1;
+      const len = Math.hypot(dx,dy) || 1;
+      const ux = dx/len, uy = dy/len; // along
+      const pxn = -uy, pyn = ux; // normal
+      const leads=10;
+      const zx1x = x1 + ux*leads, zx1y = y1 + uy*leads;
+      const zx2x = x2 - ux*leads, zx2y = y2 - uy*leads;
+      const teeth=6;
+      const innerLen = Math.hypot(zx2x-zx1x, zx2y-zx1y);
+      const step = innerLen/teeth;
+      let d=`M ${x1} ${y1} L ${zx1x} ${zx1y}`;
+      for(let t=0;t<teeth;t++){
+        const mid = t*step + step/2;
+        const bx = zx1x + ux*mid + pxn*(t%2===0?-14:14);
+        const by = zx1y + uy*mid + pyn*(t%2===0?-14:14);
+        d+=` L ${bx} ${by}`;
+      }
+      d+=` L ${zx2x} ${zx2y} L ${x2} ${y2}`;
       return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
     function bindSceneEvents(){
@@ -1339,6 +1401,23 @@
     $('clearWires').addEventListener('click', clearWires);
     $('btnResetCircuit').addEventListener('click', resetCircuit);
 
+    function getOrientTarget(){
+      const r = getSelectedRes();
+      if (r) return {type:'res', obj:r};
+      return {type:'battery', obj: state.battery};
+    }
+    function setOrientation(deg){
+      const t = getOrientTarget();
+      if(!t.obj) return;
+      t.obj.rot = normRot(deg);
+      layoutTerminals();
+      renderAll(false);
+    }
+    $('rotH').addEventListener('click', ()=> setOrientation(0));
+    $('rotV').addEventListener('click', ()=> setOrientation(90));
+    $('rotD1').addEventListener('click', ()=> setOrientation(45));   // y = -x (up-right)
+    $('rotD2').addEventListener('click', ()=> setOrientation(315));  // y = x (down-right)
+
     $('vRange').addEventListener('input', ()=>{ state.V = Number($('vRange').value); renderAll(false); });
 
     // clicking background clears pending wire / selects probe nothing
@@ -1392,7 +1471,7 @@
 
     // --- init ---
     ensureBatteryTerminals();
-    addResistor(650, 340, 100); // one free resistor placed
+    addResistor(100); // one free resistor placed
     state.selectedTerminal = 'BPOS';
     // generator starts disconnected (no wires) - as requested
     setMode('move');
