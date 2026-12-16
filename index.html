@@ -931,6 +931,7 @@
       const bBot = terminalPosForBattery('BNEG');
       const p1 = bl(0,-18), p2 = bl(0,-6), p3 = bl(0,6), p4 = bl(0,18);
       comps += `<g class="battery" data-battery="1" style="cursor:grab; touch-action:none">`;
+      comps += `<circle cx="${b.x}" cy="${b.y}" r="58" fill="transparent"/>`;
       comps += line(bTop.x,bTop.y,p1.x,p1.y,'#7a8fb3',3.6);
       comps += line(p4.x,p4.y,bBot.x,bBot.y,'#7a8fb3',3.6);
       const plate = (p, hw, color, sw) => {
@@ -963,6 +964,8 @@
         const stroke = selected ? '#6a6fd6' : '#556a90';
 
         comps += `<g class="resistor" data-res-id="${r.id}" style="cursor:${state.mode==='delete'?'pointer':'grab'}; touch-action:none">`;
+        comps += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="transparent" stroke-width="56" stroke-linecap="round"/>`;
+        comps += `<circle cx="${r.x}" cy="${r.y}" r="38" fill="transparent"/>`;
         comps += line(a.x,a.y,pA.x,pA.y,'#7a8fb3',3.8);
         comps += line(pB.x,pB.y,bb.x,bb.y,'#7a8fb3',3.8);
         comps += resistorPathSvg(pA.x,pA.y,pB.x,pB.y,stroke, selected?4.2:3.6);
@@ -991,7 +994,7 @@
       // Junctions
       state.junctions.forEach(j => {
         comps += `<g class="junction" data-junction-id="${j.id}" style="cursor:${state.mode==='delete'?'pointer':(state.mode==='move'?'grab':'default')}; touch-action:none">`;
-        comps += `<circle cx="${j.x}" cy="${j.y}" r="16" fill="transparent"/>`;
+        comps += `<circle cx="${j.x}" cy="${j.y}" r="32" fill="transparent"/>`;
         comps += `<circle cx="${j.x}" cy="${j.y}" r="7" fill="#7f93b4" stroke="#5f7498" stroke-width="1.5"/>`;
         comps += `<text x="${j.x}" y="${j.y-18}" text-anchor="middle" font-size="14" font-weight:800" fill="#6f83a1" font-family="Manrope,sans-serif">J${j.id}</text>`;
         comps += `</g>`;
@@ -1006,7 +1009,7 @@
         const color = active ? '#7aa9df' : '#8aa0c2';
         const sw = active ? 4.2 : 3.6;
         wires += `<g class="wire" data-wire-id="${w.id}" style="cursor:${state.mode==='delete'?'pointer':(state.mode==='wire'?'crosshair':'default')}; touch-action:none">`;
-        wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="transparent" stroke-width="14" stroke-linecap="round"/>`;
+        wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="transparent" stroke-width="28" stroke-linecap="round"/>`;
         wires += `<line x1="${a.x}" y1="${a.y}" x2="${bb.x}" y2="${bb.y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
         wires += `</g>`;
       });
@@ -1020,7 +1023,7 @@
         const sw = isPending ? 2.8 : 2.2;
         const canDragOwner = state.mode === 'move' && (t.kind === 'junction');
         nodes += `<g class="terminal" data-term-id="${t.id}" data-term-kind="${t.kind}" data-owner-id="${t.ownerId}" style="cursor:${state.mode==='wire'?'crosshair':(canDragOwner?'grab':'pointer')}; touch-action:none">`;
-        nodes += `<circle cx="${t.x}" cy="${t.y}" r="16" fill="transparent"/>`;
+        nodes += `<circle cx="${t.x}" cy="${t.y}" r="28" fill="transparent"/>`;
         nodes += `<circle cx="${t.x}" cy="${t.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
         // terminal +/- labels removed (generator shows only voltage value)
         nodes += `</g>`;
