@@ -433,19 +433,37 @@
       }
     }
 
-    function occupiedPoints(extraPoint=null){
-      const pts = [];
-      for (const r of state.resistors) pts.push({x:r.x, y:r.y, r:78});
-      for (const j of state.junctions) pts.push({x:j.x, y:j.y, r:44});
-      if (state.battery) pts.push({x:state.battery.x, y:state.battery.y, r:110});
-      if (extraPoint) pts.push(extraPoint);
-      return pts;
+    function occupiedRects(extraRect=null){
+      const rects = [];
+      // existing resistors (axis-aligned bounding box in local orientation space approximation)
+      for (const r of state.resistors){
+        const horiz = Math.abs(Math.cos(((r.rot||0)*Math.PI)/180)) >= 0.7;
+        const w = horiz ? 190 : 90;
+        const h = horiz ? 90 : 190;
+        rects.push({cx:r.x, cy:r.y, hw:w/2, hh:h/2, kind:'res', id:r.id});
+      }
+      // junctions
+      for (const j of state.junctions){
+        rects.push({cx:j.x, cy:j.y, hw:34, hh:34, kind:'junction', id:j.id});
+      }
+      // battery (account for terminals and plates)
+      if (state.battery){
+        const b = state.battery;
+        const horizTerminals = Math.abs(Math.cos(((b.rot||0)*Math.PI)/180)) < 0.5; // rot 90 => terminals left/right visually? keep conservative
+        const w = 150;
+        const h = 170;
+        rects.push({cx:b.x, cy:b.y, hw:w/2, hh:h/2, kind:'battery', id:'B'});
+      }
+      if (extraRect) rects.push(extraRect);
+      return rects;
+    }
+    function rectsOverlap(a,b, pad=12){
+      return Math.abs(a.cx - b.cx) < (a.hw + b.hw + pad) && Math.abs(a.cy - b.cy) < (a.hh + b.hh + pad);
     }
     function findFreeSpot(startX, startY, kind='res'){
-      const baseR = kind === 'junction' ? 44 : 78;
       const minX = 120, maxX = 980, minY = 110, maxY = 620;
-      const step = 28;
-      const maxRing = 18;
+      const step = 24;
+      const maxRing = 24;
       const start = {x: clamp(startX, minX, maxX), y: clamp(startY, minY, maxY)};
       const candidates = [start];
       for (let ring=1; ring<=maxRing; ring++){
@@ -456,14 +474,25 @@
           }
         }
       }
+      const size = kind === 'junction' ? {hw:34, hh:34} : {hw:95, hh:50}; // conservative resistor footprint (includes leads/labels)
       for (const c of candidates){
-        const pts = occupiedPoints();
+        const cand = {cx:c.x, cy:c.y, hw:size.hw, hh:size.hh, kind};
+        const rects = occupiedRects();
         let ok = true;
-        for (const p of pts){
-          const need = (p.r || 60) + baseR - 10;
-          if (Math.hypot(c.x - p.x, c.y - p.y) < need){ ok = false; break; }
+        for (const r of rects){
+          if (rectsOverlap(cand, r, 16)){ ok = false; break; }
         }
         if (ok) return c;
+      }
+      // fallback: scan grid
+      for (let y=minY; y<=maxY; y+=step){
+        for (let x=minX; x<=maxX; x+=step){
+          const cand = {cx:x, cy:y, hw:size.hw, hh:size.hh, kind};
+          const rects = occupiedRects();
+          let ok = true;
+          for (const r of rects){ if (rectsOverlap(cand, r, 16)){ ok=false; break; } }
+          if (ok) return {x,y};
+        }
       }
       return start;
     }
@@ -504,6 +533,8 @@
     function removeJunction(id){
       const j = getJunction(id); if (!j) return;
       state.wires = state.wires.filter(w => w.a !== j.termId && w.b !== j.termId);
+      if (state.pendingWireFrom === j.termId) state.pendingWireFrom = null;
+      if (state.drag && (state.drag.id === id || state.drag.from === j.termId)) state.drag = null;
       removeTerminal(j.termId);
       state.junctions = state.junctions.filter(x=>x.id!==id);
       renderAll();
@@ -1182,6 +1213,18 @@
     function onTerminalPointerDown(e){
       const id = e.currentTarget.getAttribute('data-term-id');
       const t = getTerminal(id);
+      if (state.mode === 'delete'){
+        e.preventDefault(); e.stopPropagation();
+        if (t && t.kind === 'junction') {
+          removeJunction(t.ownerId);
+        } else {
+          // remove wires connected to this terminal (useful for cleaning)
+          state.wires = state.wires.filter(w=>w.a!==id && w.b!==id);
+          state.pendingWireFrom = null;
+          renderAll();
+        }
+        return;
+      }
       if (state.mode === 'wire'){
         e.preventDefault(); e.stopPropagation();
         const pt = svgPoint(e.clientX, e.clientY);
@@ -1310,9 +1353,13 @@
     }
 
     function onJunctionPointerDown(e){
-      if (state.mode === 'delete') return;
-      if (state.mode !== 'move') return;
       const id = Number(e.currentTarget.getAttribute('data-junction-id'));
+      if (state.mode === 'delete') {
+        e.preventDefault(); e.stopPropagation();
+        removeJunction(id);
+        return;
+      }
+      if (state.mode !== 'move') return;
       const j = getJunction(id); if(!j) return;
       const pt = svgPoint(e.clientX, e.clientY);
       state.drag = {type:'moveJunction', id, offX: j.x - pt.x, offY: j.y - pt.y};
