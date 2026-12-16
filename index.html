@@ -107,7 +107,7 @@
 
     .editable{cursor:pointer; border-bottom:1px dashed rgba(106,122,216,.45);}
     .editable:hover{color:#4f57b8;}
-    .inspect-box{position:absolute; z-index:20; min-width:210px; max-width:260px; border-radius:14px; border:1px solid rgba(92,99,216,.28); background:rgba(255,255,255,.96); box-shadow:0 18px 40px -24px rgba(34,57,102,.55); padding:10px 12px; font-size:12px; color:#51627f; pointer-events:none;}
+    .inspect-box{position:absolute; z-index:20; min-width:210px; max-width:320px; border-radius:14px; border:1px solid rgba(92,99,216,.28); background:rgba(255,255,255,.96); box-shadow:0 18px 40px -24px rgba(34,57,102,.55); padding:10px 12px; font-size:12px; color:#51627f; pointer-events:none;}
     .inspect-title{font-size:13px; font-weight:800; color:#2f4468; margin-bottom:6px;}
     .inspect-row{display:flex; justify-content:space-between; gap:10px; padding:3px 0;}
     .inspect-row b{color:#2f4468;}
@@ -1205,19 +1205,27 @@
       e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId);
       e.preventDefault();
     }
+    function resistorConnectionInfo(r){
+      const ca = countConnections(r.aTermId);
+      const cb = countConnections(r.bTermId);
+      const oneOnly = (ca > 0 && cb === 0) || (ca === 0 && cb > 0);
+      return {ca, cb, oneOnly};
+    }
     function showInspectForResistor(id, clientX, clientY){
       const r = getResistor(id); if(!r) return;
       const sol = state.solution || {};
       const I = (sol.componentCurrents && sol.componentCurrents[r.id]) || 0;
       const Vdrop = I * r.ohms;
       const P = Vdrop * I;
+      const info = resistorConnectionInfo(r);
+      const vText = info.oneOnly ? 'Indefinito: solo un terminale collegato' : `${fmtV(Math.abs(Vdrop))} V`;
       const box = $('inspectBox');
       if(!box) return;
       box.innerHTML = `
         <div class="inspect-title">R${r.id}</div>
         <div class="inspect-row"><span>R${r.id}</span><b>${fmtOhm(r.ohms)}</b></div>
         <div class="inspect-row"><span>I${r.id}</span><b>${fmtAshort(Math.abs(I))}</b></div>
-        <div class="inspect-row"><span>ΔV${r.id}</span><b>${fmtV(Math.abs(Vdrop))} V</b></div>
+        <div class="inspect-row"><span>ΔV${r.id}</span><b>${vText}</b></div>
         <div class="inspect-row"><span>P${r.id}</span><b>${fmtW(Math.abs(P))}</b></div>
       `;
       box.style.display = 'block';
@@ -1538,11 +1546,13 @@
       const I = (sol.componentCurrents && sol.componentCurrents[r.id]) || 0;
       const Vdrop = I * r.ohms;
       const P = Vdrop * I;
+      const info = resistorConnectionInfo(r);
+      const vText = info.oneOnly ? 'Indefinito: solo un terminale collegato' : `${fmtV(Math.abs(Vdrop))} V`;
       box.innerHTML = `
         <div class="inspect-title">R${r.id}</div>
         <div class="inspect-row"><span>R${r.id}</span><b>${fmtOhm(r.ohms)}</b></div>
         <div class="inspect-row"><span>I${r.id}</span><b>${fmtAshort(Math.abs(I))}</b></div>
-        <div class="inspect-row"><span>ΔV${r.id}</span><b>${fmtV(Math.abs(Vdrop))} V</b></div>
+        <div class="inspect-row"><span>ΔV${r.id}</span><b>${vText}</b></div>
         <div class="inspect-row"><span>P${r.id}</span><b>${fmtW(Math.abs(P))}</b></div>
       `;
     }
