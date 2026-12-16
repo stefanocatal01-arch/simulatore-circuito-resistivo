@@ -773,8 +773,12 @@
           <div class="res-mid">
             <div class="res-name">Resistenza R${r.id}</div>
             <div class="res-sub">${countConnections(r.aTermId)} fili / ${countConnections(r.bTermId)} fili</div>
-            <div class="res-val" id="rval-${r.id}">${fmtOhm(r.ohms)}</div>
+            <div class="field-label" style="margin:4px 0 6px;">
+              <span style="font-size:12px; color:#7d8da9; font-weight:700;">Valore</span>
+              <span class="field-value editable" id="rval-${r.id}" data-rval="${r.id}" title="Doppio click per inserire un valore">${fmtOhm(r.ohms)}</span>
+            </div>
             <input class="inline-range" type="range" min="10" max="1000" step="10" value="${r.ohms}" data-rid="${r.id}" aria-label="Valore R${r.id}">
+            <input id="rinput-${r.id}" data-rinput="${r.id}" type="number" min="1" max="100000" step="1" value="${r.ohms}" style="display:none; margin-top:8px; width:100%; padding:8px 10px; border-radius:10px; border:1px solid rgba(120,143,185,.35); font:inherit; font-size:13px; color:#2c3d5c;" />
           </div>
           <div class="res-actions">
             <button class="icon-btn" data-del="${r.id}" title="Elimina R${r.id}">×</button>
@@ -797,13 +801,39 @@
         });
         resList.appendChild(item);
       });
+      function setResistorOhms(id, raw){
+        const r = getResistor(id); if(!r) return;
+        const v = clamp(Number(String(raw).replace(',', '.')), 1, 100000);
+        if(!isFinite(v)) return;
+        r.ohms = Math.round(v);
+        renderAll(false);
+      }
       resList.querySelectorAll('input[data-rid]').forEach(inp => {
         inp.addEventListener('input', (e)=>{
           const r = getResistor(Number(e.target.dataset.rid));
           if(!r) return; r.ohms = Number(e.target.value);
           const lab = document.getElementById('rval-'+r.id); if(lab) lab.textContent = fmtOhm(r.ohms);
+          const rin = document.getElementById('rinput-'+r.id); if(rin) rin.value = String(r.ohms);
           renderAll(false);
         });
+      });
+      resList.querySelectorAll('[data-rval]').forEach(el => {
+        el.addEventListener('dblclick', (e)=>{
+          e.preventDefault(); e.stopPropagation();
+          const id = Number(el.dataset.rval);
+          const inp = document.getElementById('rinput-'+id);
+          if(!inp) return;
+          inp.style.display = 'block';
+          inp.value = String(getResistor(id)?.ohms ?? '');
+          inp.focus(); inp.select();
+        });
+      });
+      resList.querySelectorAll('[data-rinput]').forEach(inp => {
+        const commit = ()=>{ inp.style.display='none'; setResistorOhms(Number(inp.dataset.rinput), inp.value); };
+        inp.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ commit(); } if(e.key==='Escape'){ inp.style.display='none'; renderAll(false); } });
+        inp.addEventListener('blur', commit);
+        inp.addEventListener('click', (e)=>e.stopPropagation());
+        inp.addEventListener('dblclick', (e)=>e.stopPropagation());
       });
       resList.querySelectorAll('[data-del]').forEach(btn => {
         btn.addEventListener('click', (e)=>{ e.stopPropagation(); removeResistor(Number(btn.dataset.del)); });
@@ -1078,6 +1108,9 @@
       scene.querySelectorAll('.resistor').forEach(el => {
         el.addEventListener('pointerdown', onResistorPointerDown);
         el.addEventListener('click', onResistorClick);
+        el.addEventListener('pointerenter', onResistorPointerEnter);
+        el.addEventListener('pointermove', onResistorPointerMove);
+        el.addEventListener('pointerleave', onResistorPointerLeave);
       });
       // junctions
       scene.querySelectorAll('.junction').forEach(el => {
@@ -1155,6 +1188,7 @@
 
     function onResistorPointerDown(e){
       if (state.mode !== 'move') return;
+      hideInspect();
       const id = Number(e.currentTarget.getAttribute('data-res-id'));
       const r = getResistor(id); if(!r) return;
       const pt = svgPoint(e.clientX, e.clientY);
@@ -1197,9 +1231,20 @@
     function onResistorClick(e){
       e.stopPropagation();
       const id = Number(e.currentTarget.getAttribute('data-res-id'));
-      if (state.mode === 'delete'){ removeResistor(id); if(state.selectedRes===id) hideInspect(); return; }
-      state.selectedRes = id; renderAll(false);
+      if (state.mode === 'delete'){ removeResistor(id); hideInspect(); return; }
+      state.selectedRes = id;
+      renderAll(false);
+    }
+    function onResistorPointerEnter(e){
+      const id = Number(e.currentTarget.getAttribute('data-res-id'));
       showInspectForResistor(id, e.clientX, e.clientY);
+    }
+    function onResistorPointerMove(e){
+      const id = Number(e.currentTarget.getAttribute('data-res-id'));
+      showInspectForResistor(id, e.clientX, e.clientY);
+    }
+    function onResistorPointerLeave(){
+      hideInspect();
     }
 
     function onJunctionPointerDown(e){
