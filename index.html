@@ -1208,8 +1208,14 @@
     function resistorConnectionInfo(r){
       const ca = countConnections(r.aTermId);
       const cb = countConnections(r.bTermId);
-      const oneOnly = (ca > 0 && cb === 0) || (ca === 0 && cb > 0);
-      return {ca, cb, oneOnly};
+      const bothConnected = ca > 0 && cb > 0;
+      return {ca, cb, bothConnected};
+    }
+    function deltaVLabel(r, I, Vdrop){
+      const info = resistorConnectionInfo(r);
+      if (!info.bothConnected) return 'non definito. Uno o più terminali non collegati';
+      if (Math.abs(I) < 0.00005) return 'Cortocircuito';
+      return `${fmtV(Math.abs(Vdrop))} V`;
     }
     function showInspectForResistor(id, clientX, clientY){
       const r = getResistor(id); if(!r) return;
@@ -1217,8 +1223,7 @@
       const I = (sol.componentCurrents && sol.componentCurrents[r.id]) || 0;
       const Vdrop = I * r.ohms;
       const P = Vdrop * I;
-      const info = resistorConnectionInfo(r);
-      const vText = info.oneOnly ? 'Indefinito: solo un terminale collegato' : `${fmtV(Math.abs(Vdrop))} V`;
+      const vText = deltaVLabel(r, I, Vdrop);
       const box = $('inspectBox');
       if(!box) return;
       box.innerHTML = `
@@ -1546,8 +1551,7 @@
       const I = (sol.componentCurrents && sol.componentCurrents[r.id]) || 0;
       const Vdrop = I * r.ohms;
       const P = Vdrop * I;
-      const info = resistorConnectionInfo(r);
-      const vText = info.oneOnly ? 'Indefinito: solo un terminale collegato' : `${fmtV(Math.abs(Vdrop))} V`;
+      const vText = deltaVLabel(r, I, Vdrop);
       box.innerHTML = `
         <div class="inspect-title">R${r.id}</div>
         <div class="inspect-row"><span>R${r.id}</span><b>${fmtOhm(r.ohms)}</b></div>
