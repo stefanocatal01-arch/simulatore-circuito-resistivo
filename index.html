@@ -460,7 +460,7 @@
     function rectsOverlap(a,b, pad=12){
       return Math.abs(a.cx - b.cx) < (a.hw + b.hw + pad) && Math.abs(a.cy - b.cy) < (a.hh + b.hh + pad);
     }
-    function findFreeSpot(startX, startY, kind='res'){
+    function findFreeCandidates(startX, startY, kind='res'){
       const minX = 120, maxX = 980, minY = 110, maxY = 620;
       const step = 24;
       const maxRing = 24;
@@ -474,27 +474,82 @@
           }
         }
       }
-      const size = kind === 'junction' ? {hw:34, hh:34} : {hw:95, hh:50}; // conservative resistor footprint (includes leads/labels)
+      for (let y=minY; y<=maxY; y+=step){
+        for (let x=minX; x<=maxX; x+=step) candidates.push({x,y});
+      }
+      const size = kind === 'junction' ? {hw:42, hh:42} : {hw:112, hh:85}; // conservative footprint including labels
+      const good = [], fallback = [];
+      const rects = occupiedRects();
       for (const c of candidates){
         const cand = {cx:c.x, cy:c.y, hw:size.hw, hh:size.hh, kind};
-        const rects = occupiedRects();
         let ok = true;
-        for (const r of rects){
-          if (rectsOverlap(cand, r, 16)){ ok = false; break; }
-        }
-        if (ok) return c;
+        for (const r of rects){ if (rectsOverlap(cand, r, 18)){ ok=false; break; } }
+        (ok ? good : fallback).push(c);
       }
-      // fallback: scan grid
-      for (let y=minY; y<=maxY; y+=step){
-        for (let x=minX; x<=maxX; x+=step){
-          const cand = {cx:x, cy:y, hw:size.hw, hh:size.hh, kind};
-          const rects = occupiedRects();
-          let ok = true;
-          for (const r of rects){ if (rectsOverlap(cand, r, 16)){ ok=false; break; } }
-          if (ok) return {x,y};
-        }
+      return good.concat(fallback);
+    }
+    function findFreeSpot(startX, startY, kind='res'){
+      const c = findFreeCandidates(startX, startY, kind);
+      return c.length ? c[0] : {x:startX, y:startY};
+    }
+
+    function bboxUnion(elements){
+      let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity, found=false;
+      for (const el of elements){
+        if(!el) continue;
+        let bb;
+        try { bb = el.getBBox(); } catch(e){ continue; }
+        if(!bb || !isFinite(bb.x) || !isFinite(bb.y)) continue;
+        found = true;
+        minX = Math.min(minX, bb.x);
+        minY = Math.min(minY, bb.y);
+        maxX = Math.max(maxX, bb.x + bb.width);
+        maxY = Math.max(maxY, bb.y + bb.height);
       }
-      return start;
+      if(!found) return null;
+      return {x:minX, y:minY, w:maxX-minX, h:maxY-minY};
+    }
+    function visualRectFor(kind, id){
+      if (kind === 'battery') return bboxUnion([scene.querySelector('.battery')]);
+      const sel = kind === 'junction'
+        ? `.junction[data-junction-id="${id}"]`
+        : `.resistor[data-res-id="${id}"]`;
+      const els = [scene.querySelector(sel)];
+      if (kind === 'res') els.push(...scene.querySelectorAll(`[data-label-res="${id}"]`));
+      return bboxUnion(els);
+    }
+    function boxesOverlap(a,b,pad=10){
+      if(!a || !b) return false;
+      return !(a.x + a.w + pad < b.x || b.x + b.w + pad < a.x || a.y + a.h + pad < b.y || b.y + b.h + pad < a.y);
+    }
+    function placeWithoutVisualOverlap(obj, kind, candidates){
+      const others = [];
+      if (kind === 'res'){
+        for (const r of state.resistors) if (r.id !== obj.id) others.push({kind:'res', id:r.id});
+        for (const j of state.junctions) others.push({kind:'junction', id:j.id});
+        others.push({kind:'battery', id:'B'});
+      } else {
+        for (const r of state.resistors) others.push({kind:'res', id:r.id});
+        for (const j of state.junctions) if (j.id !== obj.id) others.push({kind:'junction', id:j.id});
+        others.push({kind:'battery', id:'B'});
+      }
+      let best = candidates[0] || {x:obj.x, y:obj.y};
+      let bestOverlaps = Infinity;
+      for (const c of candidates){
+        obj.x = c.x; obj.y = c.y;
+        layoutTerminals();
+        renderAll(false);
+        const mine = visualRectFor(kind, obj.id);
+        if(!mine) continue;
+        let count = 0;
+        for (const o of others){ if (boxesOverlap(mine, visualRectFor(o.kind, o.id), 10)) count++; }
+        if (count === 0){ best = c; bestOverlaps = 0; break; }
+        if (count < bestOverlaps){ bestOverlaps = count; best = c; }
+      }
+      obj.x = best.x; obj.y = best.y;
+      layoutTerminals();
+      renderAll(false);
+      return best;
     }
 
     function addResistor(ohms=100, x=null, y=null){
@@ -504,10 +559,12 @@
       addTerminal({id:bTermId, kind:'res', ownerId:id, label:'b', offsetX:55, offsetY:0});
       const baseX = x ?? (560 + ((id*37)%140));
       const baseY = y ?? (260 + ((id*53)%180));
-      const pos = findFreeSpot(baseX, baseY, 'res');
-      state.resistors.push({id, ohms, x:pos.x, y:pos.y, aTermId, bTermId, rot:0});
+      const obj = {id, ohms, x:baseX, y:baseY, aTermId, bTermId, rot:0};
+      state.resistors.push(obj);
       state.selectedRes = id;
       layoutTerminals();
+      renderAll(false);
+      placeWithoutVisualOverlap(obj, 'res', findFreeCandidates(baseX, baseY, 'res'));
       renderAll();
     }
 
@@ -515,9 +572,11 @@
       const id = state.nextJunctionId++;
       const termId = `J${id}`;
       addTerminal({id:termId, kind:'junction', ownerId:id, label:'J', offsetX:0, offsetY:0});
-      const pos = findFreeSpot(x, y, 'junction');
-      state.junctions.push({id, termId, x:pos.x, y:pos.y});
+      const obj = {id, termId, x, y};
+      state.junctions.push(obj);
       layoutTerminals();
+      renderAll(false);
+      placeWithoutVisualOverlap(obj, 'junction', findFreeCandidates(x, y, 'junction'));
       renderAll();
     }
 
@@ -1052,11 +1111,11 @@
         const ly = r.y + ny*labelOffset;
         // for vertical/diagonal, adjust to not overlap
         const namePos = {x: r.x - nx*46, y: r.y - ny*46};
-        labels += `<text x="${namePos.x}" y="${namePos.y+7}" text-anchor="middle" font-size="22" font-weight="800" fill="${selected?'#4f57b8':'#2f4468'}" font-family="Manrope,sans-serif">R${r.id}</text>`;
-        labels += `<text x="${lx}" y="${ly+7}" text-anchor="middle" font-size="18" font-weight="800" fill="#5f7698" font-family="Manrope,sans-serif">${fmtOhm(r.ohms)}</text>`;
+        labels += `<text data-label-res="${r.id}" x="${namePos.x}" y="${namePos.y+7}" text-anchor="middle" font-size="22" font-weight="800" fill="${selected?'#4f57b8':'#2f4468'}" font-family="Manrope,sans-serif">R${r.id}</text>`;
+        labels += `<text data-label-res="${r.id}" x="${lx}" y="${ly+7}" text-anchor="middle" font-size="18" font-weight="800" fill="#5f7698" font-family="Manrope,sans-serif">${fmtOhm(r.ohms)}</text>`;
         if (active){
           const curPos = {x: r.x + nx*72, y: r.y + ny*72};
-          labels += `<text x="${curPos.x}" y="${curPos.y + (ny>=0?30:-16)}" text-anchor="middle" font-size="17" font-weight="800" fill="#2f7fc9" font-family="Manrope,sans-serif">I ${esc(fmtAshort(Math.abs(I)))}</text>`;
+          labels += `<text data-label-res="${r.id}" x="${curPos.x}" y="${curPos.y + (ny>=0?30:-16)}" text-anchor="middle" font-size="17" font-weight="800" fill="#2f7fc9" font-family="Manrope,sans-serif">I ${esc(fmtAshort(Math.abs(I)))}</text>`;
         }
       });
 
