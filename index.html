@@ -1426,7 +1426,7 @@
     $('paletteRes').addEventListener('click', ()=>{
       // place near center with slight offset
       const n = state.resistors.length;
-      addResistor(560 + (n%3)*40, 260 + (n%4)*70, 100);
+      addResistor(100, 560 + (n%3)*40, 260 + (n%4)*70);
     });
 
     $('addJunction').addEventListener('click', ()=>{
