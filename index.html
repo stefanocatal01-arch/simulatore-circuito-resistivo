@@ -905,7 +905,7 @@
     function setModeHint(){
       const el = $('modeHint');
       if(state.mode==='wire') el.textContent = state.pendingWireFrom ? 'Modalità Filo: scegli il secondo terminale da collegare' : 'Modalità Filo: clicca un terminale, poi un altro per collegarli';
-      else if(state.mode==='delete') el.textContent = 'Modalità Taglia: clicca un filo per staccarlo, o una resistenza per eliminarla';
+      else if(state.mode==='delete') el.textContent = 'Modalità Taglia: clicca un filo per staccarlo, oppure una resistenza o un nodo per eliminarlo';
       else el.textContent = 'Modalità Muovi: trascina resistenze e nodi';
     }
 
@@ -1124,6 +1124,7 @@
       // junctions
       scene.querySelectorAll('.junction').forEach(el => {
         el.addEventListener('pointerdown', onJunctionPointerDown);
+        el.addEventListener('click', onJunctionClick);
       });
       // wires
       scene.querySelectorAll('.wire').forEach(el => {
@@ -1270,6 +1271,7 @@
     }
 
     function onJunctionPointerDown(e){
+      if (state.mode === 'delete') return;
       if (state.mode !== 'move') return;
       const id = Number(e.currentTarget.getAttribute('data-junction-id'));
       const j = getJunction(id); if(!j) return;
@@ -1277,6 +1279,12 @@
       state.drag = {type:'moveJunction', id, offX: j.x - pt.x, offY: j.y - pt.y};
       e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId);
       e.preventDefault();
+    }
+    function onJunctionClick(e){
+      e.stopPropagation();
+      if (state.mode !== 'delete') return;
+      const id = Number(e.currentTarget.getAttribute('data-junction-id'));
+      removeJunction(id);
     }
 
     function onWirePointerDown(e){
