@@ -1215,6 +1215,8 @@
       const t = getTerminal(id);
       if (state.mode === 'delete'){
         e.preventDefault(); e.stopPropagation();
+        state.suppressTerminalClick = true;
+        setTimeout(()=>{ state.suppressTerminalClick = false; }, 0);
         if (t && t.kind === 'junction') {
           removeJunction(t.ownerId);
         } else {
