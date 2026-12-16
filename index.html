@@ -288,7 +288,7 @@
     // battery: { V, x, y, posTermId, negTermId }
     const state = {
       V: 12,
-      battery: { x: 180, y: 340, posTermId: 'BPOS', negTermId: 'BNEG' },
+      battery: { x: 180, y: 340, rot: 0, posTermId: 'BPOS', negTermId: 'BNEG' },
       resistors: [],
       junctions: [],
       wires: [],
@@ -342,7 +342,14 @@
     function addTerminal(t){ state.terminals.push(t); return t; }
     function removeTerminal(id){ state.terminals = state.terminals.filter(t=>t.id!==id); }
 
+    function ensureBattery(){
+      if(!state.battery || typeof state.battery.x !== 'number'){
+        state.battery = { x: 180, y: 340, rot: 0, posTermId: 'BPOS', negTermId: 'BNEG' };
+      }
+      if(typeof state.battery.rot !== 'number') state.battery.rot = 0;
+    }
     function ensureBatteryTerminals(){
+      ensureBattery();
       if (!getTerminal('BPOS')){
         addTerminal({id:'BPOS', kind:'battery', ownerId:'bat', label:'+', offsetX:0, offsetY:-60});
       }
@@ -376,13 +383,25 @@
       return which === 'a' ? {x:r.x - v.dx*dx, y:r.y - v.dy*dx} : {x:r.x + v.dx*dx, y:r.y + v.dy*dx};
     }
     function terminalPosForBattery(which){ // BPOS / BNEG
+      ensureBattery();
       const b = state.battery;
       const v = rotVec(b.rot||0);
       const px = -v.dy, py = v.dx; // perpendicular
       return which === 'BPOS' ? {x:b.x - px*60, y:b.y - py*60} : {x:b.x + px*60, y:b.y + py*60};
     }
+    function clampBattery(){
+      ensureBattery();
+      const b = state.battery;
+      const W = (state.view && state.view.W) || 1100;
+      const H = (state.view && state.view.H) || 700;
+      const margin = 90;
+      b.x = Math.max(margin, Math.min(W - margin, b.x));
+      b.y = Math.max(margin, Math.min(H - margin, b.y));
+    }
     function layoutTerminals(){
+      ensureBattery();
       ensureBatteryTerminals();
+      clampBattery();
       const bpos = terminalPosForBattery('BPOS');
       const bneg = terminalPosForBattery('BNEG');
       const pos = getTerminal('BPOS'); pos.x = bpos.x; pos.y = bpos.y;
@@ -456,6 +475,8 @@
     function clearWires(){
       state.wires = [];
       state.pendingWireFrom = null;
+      ensureBattery();
+      ensureBatteryTerminals();
       renderAll();
     }
 
@@ -470,6 +491,7 @@
       state.pendingWireFrom = null;
       state.selectedRes = null;
       state.selectedTerminal = 'BPOS';
+      ensureBattery();
       ensureBatteryTerminals();
       addResistor(100);
       layoutTerminals();
@@ -825,11 +847,16 @@
     }
 
     function buildScene(sol){
+      ensureBattery();
+      ensureBatteryTerminals();
       layoutTerminals();
       const W=state.view.W, H=state.view.H;
+      if(!state.battery) state.battery = {x:180,y:340,rot:0,posTermId:'BPOS',negTermId:'BNEG'};
       const b = state.battery;
-      const pos = getTerminal('BPOS');
-      const neg = getTerminal('BNEG');
+      // ensure terminals exist
+      if(!getTerminal('BPOS') || !getTerminal('BNEG')){ ensureBatteryTerminals(); layoutTerminals(); }
+      const pos = getTerminal('BPOS') || {x:b.x,y:b.y-60,id:'BPOS'};
+      const neg = getTerminal('BNEG') || {x:b.x,y:b.y+60,id:'BNEG'};
 
       let wires='', comps='', labels='', nodes='', overlay='';
       const line = (x1,y1,x2,y2,color='#7a8fb3',sw=3.2,extra='') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" ${extra}/>`; 
@@ -1136,12 +1163,17 @@
       // in move mode, clicking wire selects probe? no
     }
 
-    function onBatteryPointerDown(e){
+        function onBatteryPointerDown(e){
       if (state.mode !== 'move') return;
+      ensureBattery();
+      state.selectedRes = null; // seleziona generatore per orientamento
       const pt = svgPoint(e.clientX, e.clientY);
-      state.drag = {type:'moveBattery', offX: state.battery.x - pt.x, offY: state.battery.y - pt.y};
+      const b = state.battery;
+      state.drag = {type:'moveBattery', offX: b.x - pt.x, offY: b.y - pt.y};
       e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId);
       e.preventDefault();
+      e.stopPropagation();
+      renderAll(false);
     }
 
     svg.addEventListener('pointermove', (e)=>{
@@ -1364,6 +1396,8 @@
       return state.solution;
     };
     function renderAll(rebuildList=true){
+      ensureBattery();
+      ensureBatteryTerminals();
       const sol = renderStats();
       if (rebuildList) renderResList();
       buildScene(sol);
@@ -1470,6 +1504,7 @@
     function animate(ts){ if(state.lastTs==null) state.lastTs=ts; const dt=Math.min(0.05,(ts-state.lastTs)/1000); state.lastTs=ts; updateParticles(dt); requestAnimationFrame(animate); }
 
     // --- init ---
+    ensureBattery();
     ensureBatteryTerminals();
     addResistor(100); // one free resistor placed
     state.selectedTerminal = 'BPOS';
