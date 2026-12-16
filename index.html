@@ -433,14 +433,50 @@
       }
     }
 
+    function occupiedPoints(extraPoint=null){
+      const pts = [];
+      for (const r of state.resistors) pts.push({x:r.x, y:r.y, r:78});
+      for (const j of state.junctions) pts.push({x:j.x, y:j.y, r:44});
+      if (state.battery) pts.push({x:state.battery.x, y:state.battery.y, r:110});
+      if (extraPoint) pts.push(extraPoint);
+      return pts;
+    }
+    function findFreeSpot(startX, startY, kind='res'){
+      const baseR = kind === 'junction' ? 44 : 78;
+      const minX = 120, maxX = 980, minY = 110, maxY = 620;
+      const step = 28;
+      const maxRing = 18;
+      const start = {x: clamp(startX, minX, maxX), y: clamp(startY, minY, maxY)};
+      const candidates = [start];
+      for (let ring=1; ring<=maxRing; ring++){
+        for (let dx=-ring; dx<=ring; dx++){
+          for (let dy=-ring; dy<=ring; dy++){
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+            candidates.push({x: clamp(start.x + dx*step, minX, maxX), y: clamp(start.y + dy*step, minY, maxY)});
+          }
+        }
+      }
+      for (const c of candidates){
+        const pts = occupiedPoints();
+        let ok = true;
+        for (const p of pts){
+          const need = (p.r || 60) + baseR - 10;
+          if (Math.hypot(c.x - p.x, c.y - p.y) < need){ ok = false; break; }
+        }
+        if (ok) return c;
+      }
+      return start;
+    }
+
     function addResistor(ohms=100, x=null, y=null){
       const id = state.nextResId++;
       const aTermId = `R${id}A`; const bTermId = `R${id}B`;
       addTerminal({id:aTermId, kind:'res', ownerId:id, label:'a', offsetX:-55, offsetY:0});
       addTerminal({id:bTermId, kind:'res', ownerId:id, label:'b', offsetX:55, offsetY:0});
-      const rx = x ?? (560 + ((id*37)%140));
-      const ry = y ?? (260 + ((id*53)%180));
-      state.resistors.push({id, ohms, x:rx, y:ry, aTermId, bTermId, rot:0});
+      const baseX = x ?? (560 + ((id*37)%140));
+      const baseY = y ?? (260 + ((id*53)%180));
+      const pos = findFreeSpot(baseX, baseY, 'res');
+      state.resistors.push({id, ohms, x:pos.x, y:pos.y, aTermId, bTermId, rot:0});
       state.selectedRes = id;
       layoutTerminals();
       renderAll();
@@ -450,7 +486,8 @@
       const id = state.nextJunctionId++;
       const termId = `J${id}`;
       addTerminal({id:termId, kind:'junction', ownerId:id, label:'J', offsetX:0, offsetY:0});
-      state.junctions.push({id, termId, x, y});
+      const pos = findFreeSpot(x, y, 'junction');
+      state.junctions.push({id, termId, x:pos.x, y:pos.y});
       layoutTerminals();
       renderAll();
     }
@@ -1187,6 +1224,8 @@
         return;
       }
       if (state.mode === 'delete'){
+        const term = getTerminal(id);
+        if (term && term.kind === 'junction') { removeJunction(term.ownerId); return; }
         state.wires = state.wires.filter(w=>w.a!==id && w.b!==id);
         state.pendingWireFrom = null;
         renderAll();
